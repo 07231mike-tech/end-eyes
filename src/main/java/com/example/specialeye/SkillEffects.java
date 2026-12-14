@@ -47,6 +47,29 @@ public class SkillEffects {
         }
     }
 
+    public static void startTargetAura(JavaPlugin plugin, LivingEntity target, int durationTicks) {
+        Particle.DustOptions ringDust = new Particle.DustOptions(Color.fromRGB(220, 30, 255), 1.4f);
+        final int[] elapsed = {0};
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (!target.isValid() || target.isDead() || elapsed[0] == durationTicks) {
+                task.cancel();
+                return;
+            }
+            Location loc = target.getLocation();
+            World w = target.getWorld();
+            for (int i = 0; i != 18; i++) {
+                double a = Math.toRadians(i * 20 + elapsed[0] * 12);
+                double x = Math.cos(a) * 1.2;
+                double z = Math.sin(a) * 1.2;
+                w.spawnParticle(Particle.DUST, loc.clone().add(x, 0.9, z), 1, ringDust);
+                if (i % 3 == 0) {
+                    w.spawnParticle(Particle.WITCH, loc.clone().add(x, 0.2, z), 1, 0, 0, 0, 0.01);
+                }
+            }
+            elapsed[0] += 5;
+        }, 0L, 5L);
+    }
+
     public static void spawnCloud(JavaPlugin plugin, DragonFireball fb, UUID ownerUuid) {
         Location hit = fb.getLocation();
         World w = fb.getWorld();
@@ -74,8 +97,8 @@ public class SkillEffects {
             for (Entity e : cloud.getNearbyEntities(2.5, 1.5, 2.5)) {
                 if (e instanceof LivingEntity living && (ownerUuid == null || !e.getUniqueId().equals(ownerUuid))) {
                     if (Double.compare(living.getLocation().distanceSquared(cloud.getLocation()), 6.25) == 1) continue;
-                    if (killer != null) living.damage(8.0, killer);
-                    else living.damage(8.0);
+                    if (killer != null) living.damage(40.0, killer);
+                    else living.damage(40.0);
                     if (living instanceof Player victim && victim.isDead()) {
                         Bukkit.broadcast(Component.text(victim.getName() + "遭受到死亡凝視了"));
                     }
@@ -84,3 +107,4 @@ public class SkillEffects {
         }, 0L, 20L);
     }
 }
+
