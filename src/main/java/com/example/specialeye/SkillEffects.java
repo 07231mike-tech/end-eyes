@@ -1,9 +1,10 @@
 package com.example.specialeye;
 
-import org.bukkit.Color;
-import org.bukkit.Location;
-import org.bukkit.Particle;
-import org.bukkit.World;
+import net.kyori.adventure.text.Component;
+import org.bukkit.*;
+import org.bukkit.entity.*;
+import org.bukkit.plugin.java.JavaPlugin;
+import java.util.UUID;
 
 public class SkillEffects {
 
@@ -44,5 +45,42 @@ public class SkillEffects {
             w.spawnParticle(Particle.DUST, t.clone().add(0, y, 0), 2, 0.15, 0.05, 0.15, dp);
             w.spawnParticle(Particle.ENCHANTED_HIT, t.clone().add(0, y, 0), 1, 0.2, 0.05, 0.2, 0.05);
         }
+    }
+
+    public static void spawnCloud(JavaPlugin plugin, DragonFireball fb, UUID ownerUuid) {
+        Location hit = fb.getLocation();
+        World w = fb.getWorld();
+        fb.remove();
+        w.playSound(hit, Sound.ENTITY_DRAGON_FIREBALL_EXPLODE, 0.9f, 1.1f);
+        w.spawnParticle(Particle.PORTAL, hit.clone().add(0, 0.5, 0), 80, 1.8, 0.4, 1.8, 0.3);
+        w.spawnParticle(Particle.END_ROD, hit.clone().add(0, 0.5, 0), 30, 1.0, 0.5, 1.0, 0.15);
+
+        AreaEffectCloud cloud = w.spawn(hit, AreaEffectCloud.class);
+        cloud.setParticle(Particle.PORTAL);
+        cloud.setRadius(2.5f);
+        cloud.setDuration(100);
+        cloud.setWaitTime(0);
+        if (ownerUuid != null) {
+            Player caster = Bukkit.getPlayer(ownerUuid);
+            if (caster != null) cloud.setSource(caster);
+        }
+
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (!cloud.isValid() || cloud.isDead()) { task.cancel(); return; }
+            w.spawnParticle(Particle.REVERSE_PORTAL, cloud.getLocation().add(0, 0.25, 0), 40, 1.6, 0.2, 1.6, 0.05);
+            w.spawnParticle(Particle.WITCH, cloud.getLocation().add(0, 0.4, 0), 25, 1.4, 0.3, 1.4, 0.05);
+
+            Player killer = ownerUuid != null ? Bukkit.getPlayer(ownerUuid) : null;
+            for (Entity e : cloud.getNearbyEntities(2.5, 1.5, 2.5)) {
+                if (e instanceof LivingEntity living && (ownerUuid == null || !e.getUniqueId().equals(ownerUuid))) {
+                    if (Double.compare(living.getLocation().distanceSquared(cloud.getLocation()), 6.25) == 1) continue;
+                    if (killer != null) living.damage(8.0, killer);
+                    else living.damage(8.0);
+                    if (living instanceof Player victim && victim.isDead()) {
+                        Bukkit.broadcast(Component.text(victim.getName() + "遭受到死亡凝視了"));
+                    }
+                }
+            }
+        }, 0L, 20L);
     }
 }
