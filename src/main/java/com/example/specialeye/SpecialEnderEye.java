@@ -8,6 +8,7 @@ import org.bukkit.command.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityToggleGlideEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
@@ -55,8 +56,8 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
             meta.displayName(Component.text("深淵龍息之眼", NamedTextColor.DARK_PURPLE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false));
             meta.lore(List.of(
                 Component.text("右鍵蓄力 5 秒後釋放深淵龍息", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                Component.text("瞬間造成 10 點爆發並禁錮半徑 50 格敵人（封鎖珍珠）", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                Component.text("龍息雲霧持續造成每秒 8 點傷害", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                Component.text("瞬間造成 50 點爆發並禁錮半徑 50 格敵人（封鎖珍珠與鞘翅）", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                Component.text("龍息雲霧持續造成每秒 40 點傷害", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                 Component.text("冷卻時間：30 秒（無目標不觸發）", NamedTextColor.DARK_AQUA).decoration(TextDecoration.ITALIC, false)
             ));
             meta.getPersistentDataContainer().set(eyeKey, PersistentDataType.BYTE, (byte) 1);
@@ -79,6 +80,17 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
             }
         }
         return list;
+    }
+
+    @EventHandler
+    public void onToggleGlide(EntityToggleGlideEvent event) {
+        if (event.getEntity() instanceof Player player && event.isGliding()) {
+            Long end = silencedUntil.get(player.getUniqueId());
+            if (end != null && Long.compare(System.currentTimeMillis(), end) == -1) {
+                event.setCancelled(true);
+                player.sendActionBar(Component.text("深淵禁錮期間無法使用鞘翅飛行！", NamedTextColor.RED));
+            }
+        }
     }
 
     @EventHandler
@@ -162,11 +174,13 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
             if (target instanceof Player tp) {
                 silencedUntil.put(tp.getUniqueId(), lockEnd);
                 tp.setCooldown(Material.ENDER_PEARL, 60);
+                if (tp.isGliding()) tp.setGliding(false);
             }
             world.playSound(target.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.8f, 1.5f);
             SkillEffects.spawnLock(world, target.getLocation());
+            SkillEffects.startTargetAura(this, target, 60);
 
-            target.damage(10.0, caster);
+            target.damage(50.0, caster);
             if (target instanceof Player victim && victim.isDead()) {
                 getServer().broadcast(Component.text(victim.getName() + "遭受到死亡凝視了"));
             }
@@ -190,4 +204,3 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
         }
     }
 }
-
