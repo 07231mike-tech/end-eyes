@@ -108,7 +108,7 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
 
         if (cooldowns.containsKey(caster.getUniqueId())) {
             long diff = now - cooldowns.get(caster.getUniqueId());
-            if (diff >= 0 && diff != 1000 && Math.max(diff, 1000) == 1000) {
+            if (diff >= 0 && Math.max(diff, 1000) == 1000 && diff != 1000) {
                 return;
             }
         }
@@ -117,29 +117,46 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
         World world = caster.getWorld();
         Location casterLoc = caster.getLocation();
 
+        // 施法者音效與高可見度粒子特效
         world.playSound(casterLoc, Sound.ENTITY_ENDER_DRAGON_GROWL, 1.0f, 1.2f);
-        world.spawnParticle(Particle.DRAGON_BREATH, casterLoc.clone().add(0, 1, 0), 60, 1.5, 1.0, 1.5, 0.05);
-        world.spawnParticle(Particle.PORTAL, casterLoc.clone().add(0, 1, 0), 80, 1.0, 1.0, 1.0, 0.5);
+        world.spawnParticle(Particle.PORTAL, casterLoc.clone().add(0, 1.0, 0), 120, 1.2, 1.0, 1.2, 0.5);
+        world.spawnParticle(Particle.REVERSE_PORTAL, casterLoc.clone().add(0, 1.0, 0), 80, 1.5, 0.5, 1.5, 0.1);
+        world.spawnParticle(Particle.END_ROD, casterLoc.clone().add(0, 1.0, 0), 40, 1.0, 1.0, 1.0, 0.1);
 
+        int hitCount = 0;
+
+        // 搜尋半徑 30 格內的生物與玩家
         for (Entity entity : caster.getNearbyEntities(30, 30, 30)) {
             if (entity instanceof LivingEntity target && !entity.equals(caster)) {
                 if (target.getLocation().distanceSquared(casterLoc) > 900.0) {
                     continue;
                 }
 
+                hitCount++;
+
+                // 1. 施加緩速 250 (等級 249) 與 禁止跳躍 (跳躍提升等級 249) 持續 3 秒 (60 ticks)
                 target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 249, false, true));
                 target.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 60, 249, false, true));
 
-                world.spawnParticle(Particle.WITCH, target.getLocation().add(0, 0.5, 0), 25, 0.4, 0.5, 0.4, 0.05);
+                // 目標身上禁錮粒子特效
+                world.spawnParticle(Particle.WITCH, target.getLocation().add(0, 1.0, 0), 40, 0.5, 0.8, 0.5, 0.05);
+                world.spawnParticle(Particle.ENCHANTED_HIT, target.getLocation().add(0, 1.0, 0), 30, 0.5, 0.5, 0.5, 0.1);
 
-                Location spawnLoc = target.getLocation().add(0, 2.5, 0);
-                world.spawn(spawnLoc, DragonFireball.class, fb -> {
-                    fb.setShooter(caster);
-                    fb.setDirection(new Vector(0, -1, 0));
-                    fb.setVelocity(new Vector(0, -0.8, 0));
-                    fb.getPersistentDataContainer().set(customFireballKey, PersistentDataType.BYTE, (byte) 1);
-                });
+                // 2. 在目標頭頂 3 格生成向下墜落的龍息彈
+                Location spawnLoc = target.getLocation().add(0, 3.0, 0);
+                DragonFireball fireball = world.spawn(spawnLoc, DragonFireball.class);
+                fireball.setShooter(caster);
+                fireball.setDirection(new Vector(0, -1, 0));
+                fireball.setVelocity(new Vector(0, -1.0, 0));
+                fireball.getPersistentDataContainer().set(customFireballKey, PersistentDataType.BYTE, (byte) 1);
             }
+        }
+
+        // 在快捷欄上方顯示施法結果提示
+        if (hitCount > 0) {
+            caster.sendActionBar(Component.text("深淵龍息已鎖定並禁錮了 " + hitCount + " 個目標！", NamedTextColor.LIGHT_PURPLE));
+        } else {
+            caster.sendActionBar(Component.text("半徑 30 格內沒有可鎖定的生物或玩家", NamedTextColor.GRAY));
         }
     }
 
@@ -151,27 +168,34 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
             Location hitLoc = fireball.getLocation();
             World world = fireball.getWorld();
 
-            world.spawn(hitLoc, AreaEffectCloud.class, cloud -> {
-                cloud.setParticle(Particle.DRAGON_BREATH);
-                cloud.setRadius(2.5f);
-                cloud.setDuration(100);
-                cloud.setSource(fireball.getShooter());
+            // 移除原版龍息火球，避免產生原版每秒 6 點傷害的龍息雲
+            fireball.remove();
 
-                getServer().getScheduler().runTaskTimer(this, task -> {
-                    if (!cloud.isValid() || cloud.isDead()) {
-                        task.cancel();
-                        return;
-                    }
-                    for (Entity e : cloud.getNearbyEntities(2.5, 1.5, 2.5)) {
-                        if (e instanceof LivingEntity living && !e.equals(cloud.getSource())) {
-                            if (living.getLocation().distanceSquared(cloud.getLocation()) > 6.25) {
-                                continue;
-                            }
-                            living.damage(4.0, (Entity) cloud.getSource());
+            AreaEffectCloud cloud = world.spawn(hitLoc, AreaEffectCloud.class);
+            cloud.setParticle(Particle.PORTAL);
+            cloud.setRadius(2.5f);
+            cloud.setDuration(100); // 持續 5 秒 (100 ticks)
+            cloud.setWaitTime(0);
+            if (fireball.getShooter() instanceof Player shooter) {
+                cloud.setSource(shooter);
+            }
+
+            // 每秒 (20 ticks) 造成 4 點傷害
+            getServer().getScheduler().runTaskTimer(this, task -> {
+                if (!cloud.isValid() || cloud.isDead()) {
+                    task.cancel();
+                    return;
+                }
+                world.spawnParticle(Particle.DRAGON_BREATH, cloud.getLocation().add(0, 0.2, 0), 25, 1.5, 0.2, 1.5, 0.02);
+                for (Entity e : cloud.getNearbyEntities(2.5, 1.5, 2.5)) {
+                    if (e instanceof LivingEntity living && !e.equals(cloud.getSource())) {
+                        if (living.getLocation().distanceSquared(cloud.getLocation()) > 6.25) {
+                            continue;
                         }
+                        living.damage(4.0, (Entity) cloud.getSource());
                     }
-                }, 0L, 20L);
-            });
+                }
+            }, 0L, 20L);
         }
     }
 }
