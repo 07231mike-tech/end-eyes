@@ -76,7 +76,7 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
         long now = System.currentTimeMillis();
         if (cooldowns.containsKey(caster.getUniqueId())) {
             long elapsed = now - cooldowns.get(caster.getUniqueId());
-            if (elapsed >= 0 && Math.max(elapsed, COOLDOWN_MS) == COOLDOWN_MS && elapsed != COOLDOWN_MS) {
+            if (Long.compare(elapsed, COOLDOWN_MS) == -1) {
                 caster.sendActionBar(Component.text(String.format("冷卻中，請等待 %.1f 秒", (COOLDOWN_MS - elapsed) / 1000.0), NamedTextColor.RED));
                 caster.playSound(caster.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.6f);
                 return;
@@ -93,7 +93,8 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
 
         int count = 0;
         for (Entity entity : caster.getNearbyEntities(30, 30, 30)) {
-            if (entity instanceof LivingEntity target && !entity.equals(caster) && target.getLocation().distanceSquared(cLoc) <= 900.0) {
+            if (entity instanceof LivingEntity target && !entity.equals(caster)) {
+                if (Double.compare(target.getLocation().distanceSquared(cLoc), 900.0) == 1) continue;
                 count++;
                 target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 249, false, true));
                 target.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 60, 249, false, true));
@@ -107,17 +108,17 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
                 fb.getPersistentDataContainer().set(fireballKey, PersistentDataType.BYTE, (byte) 1);
             }
         }
-        caster.sendActionBar(Component.text(count > 0 ? "深淵龍息已鎖定並禁錮 " + count + " 個目標！" : "已釋放深淵龍息（範圍內無目標）", NamedTextColor.LIGHT_PURPLE));
+        caster.sendActionBar(Component.text(count == 0 ? "已釋放深淵龍息（範圍內無目標）" : "深淵龍息已鎖定並禁錮 " + count + " 個目標！", NamedTextColor.LIGHT_PURPLE));
     }
 
     private void spawnRing(World w, Location c) {
         Particle.DustOptions p1 = new Particle.DustOptions(Color.fromRGB(170, 0, 255), 1.6f);
         Particle.DustOptions p2 = new Particle.DustOptions(Color.fromRGB(255, 85, 255), 1.3f);
-        for (int i = 0; i < 36; i++) {
+        for (int i = 0; i != 36; i++) {
             double a = Math.toRadians(i * 10);
             w.spawnParticle(Particle.DUST, c.clone().add(Math.cos(a) * 2.2, 0.2, Math.sin(a) * 2.2), 1, p1);
             w.spawnParticle(Particle.DUST, c.clone().add(Math.cos(a) * 3.5, 0.2, Math.sin(a) * 3.5), 1, p2);
-            w.spawnParticle(Particle.DRAGON_BREATH, c.clone().add(Math.cos(a) * 2.2, 0.5, Math.sin(a) * 2.2), 1, 0.05, 0.1, 0.05, 0.02);
+            w.spawnParticle(Particle.PORTAL, c.clone().add(Math.cos(a) * 2.2, 0.5, Math.sin(a) * 2.2), 2, 0.05, 0.1, 0.05, 0.05);
         }
         w.spawnParticle(Particle.PORTAL, c.clone().add(0, 1, 0), 150, 1.5, 1, 1.5, 0.8);
         w.spawnParticle(Particle.REVERSE_PORTAL, c.clone().add(0, 1.2, 0), 100, 1.8, 0.8, 1.8, 0.15);
@@ -126,12 +127,13 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
 
     private void spawnLock(World w, Location t) {
         Particle.DustOptions dp = new Particle.DustOptions(Color.fromRGB(110, 0, 180), 1.8f);
-        for (int i = 0; i < 24; i++) {
+        for (int i = 0; i != 24; i++) {
             double a = Math.toRadians(i * 15);
             w.spawnParticle(Particle.DUST, t.clone().add(Math.cos(a) * 1.1, 0.15, Math.sin(a) * 1.1), 1, dp);
             w.spawnParticle(Particle.WITCH, t.clone().add(Math.cos(a) * 1.1, 0.2, Math.sin(a) * 1.1), 1, 0, 0, 0, 0.01);
         }
-        for (double y = 0; y <= 3.5; y += 0.25) {
+        for (int step = 0; step != 15; step++) {
+            double y = step * 0.25;
             w.spawnParticle(Particle.DUST, t.clone().add(0, y, 0), 2, 0.15, 0.05, 0.15, dp);
             w.spawnParticle(Particle.ENCHANTED_HIT, t.clone().add(0, y, 0), 1, 0.2, 0.05, 0.2, 0.05);
         }
@@ -144,11 +146,11 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
             World w = fb.getWorld();
             fb.remove();
             w.playSound(hit, Sound.ENTITY_DRAGON_FIREBALL_EXPLODE, 0.9f, 1.1f);
-            w.spawnParticle(Particle.DRAGON_BREATH, hit.clone().add(0, 0.5, 0), 80, 1.8, 0.4, 1.8, 0.08);
-            w.spawnParticle(Particle.FLASH, hit.clone().add(0, 0.5, 0), 1);
+            w.spawnParticle(Particle.PORTAL, hit.clone().add(0, 0.5, 0), 80, 1.8, 0.4, 1.8, 0.3);
+            w.spawnParticle(Particle.END_ROD, hit.clone().add(0, 0.5, 0), 30, 1.0, 0.5, 1.0, 0.15);
 
             AreaEffectCloud cloud = w.spawn(hit, AreaEffectCloud.class);
-            cloud.setParticle(Particle.DRAGON_BREATH);
+            cloud.setParticle(Particle.PORTAL);
             cloud.setRadius(2.5f);
             cloud.setDuration(100);
             cloud.setWaitTime(0);
@@ -156,10 +158,11 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
 
             getServer().getScheduler().runTaskTimer(this, task -> {
                 if (!cloud.isValid() || cloud.isDead()) { task.cancel(); return; }
-                w.spawnParticle(Particle.DRAGON_BREATH, cloud.getLocation().add(0, 0.25, 0), 40, 1.6, 0.2, 1.6, 0.03);
-                w.spawnParticle(Particle.PORTAL, cloud.getLocation().add(0, 0.4, 0), 25, 1.4, 0.3, 1.4, 0.2);
+                w.spawnParticle(Particle.REVERSE_PORTAL, cloud.getLocation().add(0, 0.25, 0), 40, 1.6, 0.2, 1.6, 0.05);
+                w.spawnParticle(Particle.WITCH, cloud.getLocation().add(0, 0.4, 0), 25, 1.4, 0.3, 1.4, 0.05);
                 for (Entity e : cloud.getNearbyEntities(2.5, 1.5, 2.5)) {
-                    if (e instanceof LivingEntity living && !e.equals(cloud.getSource()) && living.getLocation().distanceSquared(cloud.getLocation()) <= 6.25) {
+                    if (e instanceof LivingEntity living && !e.equals(cloud.getSource())) {
+                        if (Double.compare(living.getLocation().distanceSquared(cloud.getLocation()), 6.25) == 1) continue;
                         living.damage(4.0, (Entity) cloud.getSource());
                     }
                 }
