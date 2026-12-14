@@ -1,0 +1,13 @@
+name: SpecialEnderEye
+version: 1.0
+main: com.example.specialeye.SpecialEnderEye
+api-version: '26.3'
+commands:
+  geteye:
+    description: 取得特殊終界之眼
+    usage: /geteye
+    permission: specialeye.give
+permissions:
+  specialeye.give:
+    description: 允許領取特殊終界之眼
+    default: op
