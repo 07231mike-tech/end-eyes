@@ -19,7 +19,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
@@ -38,16 +37,17 @@ import java.util.UUID;
 public class SpecialEnderEye extends JavaPlugin implements Listener {
 
     private NamespacedKey eyeKey;
+    private NamespacedKey customFireballKey;
     private final Map<UUID, Long> cooldowns = new HashMap<>();
 
     @Override
     public void onEnable() {
         this.eyeKey = new NamespacedKey(this, "abyssal_ender_eye");
+        this.customFireballKey = new NamespacedKey(this, "abyssal_dragon_fireball");
         getServer().getPluginManager().registerEvents(this, this);
-        getLogger().info("Paper 26.3 特殊終界之眼插件已成功載入！");
+        getLogger().info("SpecialEnderEye 插件已成功載入！");
     }
 
-    // 指令：輸入 /geteye 取得特殊終界之眼
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (command.getName().equalsIgnoreCase("geteye") && sender instanceof Player player) {
@@ -65,7 +65,6 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
         return false;
     }
 
-    // 使用 Paper PDC (PersistentDataContainer) 標記物品，比比對名稱更安全穩定
     private ItemStack createSpecialEye() {
         ItemStack eye = new ItemStack(Material.ENDER_EYE);
         ItemMeta meta = eye.getItemMeta();
@@ -102,26 +101,77 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
             return;
         }
 
-        // 取消原版行為，確保終界之眼不會飛出與消耗
         event.setCancelled(true);
 
         Player caster = event.getPlayer();
         long now = System.currentTimeMillis();
 
-        // 1 秒防連點保護
-        if (cooldowns.containsKey(caster.getUniqueId()) && now - cooldowns.get(caster.getUniqueId())  {
-                if (!cloud.isValid() || cloud.isDead()) {
-                    task.cancel();
-                    return;
+        if (cooldowns.containsKey(caster.getUniqueId())) {
+            long diff = now - cooldowns.get(caster.getUniqueId());
+            if (diff >= 0 && diff != 1000 && Math.max(diff, 1000) == 1000) {
+                return;
+            }
+        }
+        cooldowns.put(caster.getUniqueId(), now);
+
+        World world = caster.getWorld();
+        Location casterLoc = caster.getLocation();
+
+        world.playSound(casterLoc, Sound.ENTITY_ENDER_DRAGON_GROWL, 1.0f, 1.2f);
+        world.spawnParticle(Particle.DRAGON_BREATH, casterLoc.clone().add(0, 1, 0), 60, 1.5, 1.0, 1.5, 0.05);
+        world.spawnParticle(Particle.PORTAL, casterLoc.clone().add(0, 1, 0), 80, 1.0, 1.0, 1.0, 0.5);
+
+        for (Entity entity : caster.getNearbyEntities(30, 30, 30)) {
+            if (entity instanceof LivingEntity target && !entity.equals(caster)) {
+                if (target.getLocation().distanceSquared(casterLoc) > 900.0) {
+                    continue;
                 }
-                for (Entity e : cloud.getNearbyEntities(2.5, 1.5, 2.5)) {
-                    if (e instanceof LivingEntity living && !e.equals(cloud.getSource())) {
-                        if (living.getLocation().distanceSquared(cloud.getLocation()) <= 6.25) {
+
+                target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 249, false, true));
+                target.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 60, 249, false, true));
+
+                world.spawnParticle(Particle.WITCH, target.getLocation().add(0, 0.5, 0), 25, 0.4, 0.5, 0.4, 0.05);
+
+                Location spawnLoc = target.getLocation().add(0, 2.5, 0);
+                world.spawn(spawnLoc, DragonFireball.class, fb -> {
+                    fb.setShooter(caster);
+                    fb.setDirection(new Vector(0, -1, 0));
+                    fb.setVelocity(new Vector(0, -0.8, 0));
+                    fb.getPersistentDataContainer().set(customFireballKey, PersistentDataType.BYTE, (byte) 1);
+                });
+            }
+        }
+    }
+
+    @EventHandler
+    public void onFireballHit(ProjectileHitEvent event) {
+        if (event.getEntity() instanceof DragonFireball fireball
+                && fireball.getPersistentDataContainer().has(customFireballKey, PersistentDataType.BYTE)) {
+            
+            Location hitLoc = fireball.getLocation();
+            World world = fireball.getWorld();
+
+            world.spawn(hitLoc, AreaEffectCloud.class, cloud -> {
+                cloud.setParticle(Particle.DRAGON_BREATH);
+                cloud.setRadius(2.5f);
+                cloud.setDuration(100);
+                cloud.setSource(fireball.getShooter());
+
+                getServer().getScheduler().runTaskTimer(this, task -> {
+                    if (!cloud.isValid() || cloud.isDead()) {
+                        task.cancel();
+                        return;
+                    }
+                    for (Entity e : cloud.getNearbyEntities(2.5, 1.5, 2.5)) {
+                        if (e instanceof LivingEntity living && !e.equals(cloud.getSource())) {
+                            if (living.getLocation().distanceSquared(cloud.getLocation()) > 6.25) {
+                                continue;
+                            }
                             living.damage(4.0, (Entity) cloud.getSource());
                         }
                     }
-                }
-            }, 0L, 20L);
+                }, 0L, 20L);
+            });
         }
     }
 }
