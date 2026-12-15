@@ -55,10 +55,9 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
         if (meta != null) {
             meta.displayName(Component.text("深淵龍息之眼", NamedTextColor.DARK_PURPLE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false));
             meta.lore(List.of(
-                Component.text("右鍵蓄力 5 秒後釋放深淵龍息", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                Component.text("瞬間造成 50 點爆發並禁錮半徑 50 格敵人（封鎖珍珠與鞘翅）", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                Component.text("龍息雲霧持續造成每秒 40 點傷害", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                Component.text("冷卻時間：30 秒（無目標不觸發）", NamedTextColor.DARK_AQUA).decoration(TextDecoration.ITALIC, false)
+                Component.text("右鍵鎖定半徑 50 格敵人並致盲，蓄力 5 秒後引爆", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                Component.text("瞬間造成 50 點爆發並禁錮 3 秒（封鎖珍珠與鞘翅）", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                Component.text("龍息雲霧持續造成每秒 40 點傷害｜冷卻 30 秒", NamedTextColor.DARK_AQUA).decoration(TextDecoration.ITALIC, false)
             ));
             meta.getPersistentDataContainer().set(eyeKey, PersistentDataType.BYTE, (byte) 1);
             eye.setItemMeta(meta);
@@ -92,7 +91,6 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
             }
         }
     }
-
     @EventHandler
     public void onInteract(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
@@ -128,7 +126,8 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
             }
         }
 
-        if (findTargets(player).isEmpty()) {
+        List<LivingEntity> lockedTargets = findTargets(player);
+        if (lockedTargets.isEmpty()) {
             player.sendActionBar(Component.text("半徑 50 格內沒有目標，未觸發技能", NamedTextColor.GRAY));
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 0.8f);
             return;
@@ -141,42 +140,60 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
         final int[] ticks = {0};
         getServer().getScheduler().runTaskTimer(this, task -> {
             if (!player.isOnline() || player.isDead()) { channeling.remove(uid); task.cancel(); return; }
-            if (ticks[0] == 100) { channeling.remove(uid); task.cancel(); executeSkill(player); return; }
+            if (ticks[0] == 100) { channeling.remove(uid); task.cancel(); executeSkill(player, lockedTargets); return; }
 
             Location loc = player.getLocation();
             World w = player.getWorld();
             SkillEffects.spawnCharge(w, loc, ticks[0]);
+
+            for (LivingEntity t : lockedTargets) {
+                if (t.isValid() && !t.isDead()) {
+                    t.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 30, 0, false, false));
+                    SkillEffects.spawnPreLock(t.getWorld(), t.getLocation(), ticks[0]);
+                }
+            }
+
             if (ticks[0] % 20 == 0) {
                 int secLeft = 5 - (ticks[0] / 20);
                 float pitch = 0.7f + (ticks[0] / 100.0f) * 0.9f;
                 w.playSound(loc, Sound.BLOCK_BEACON_AMBIENT, 1.0f, pitch);
                 w.playSound(loc, Sound.ENTITY_WARDEN_HEARTBEAT, 1.0f, pitch);
-                player.sendActionBar(Component.text("深淵凝視蓄力中... " + secLeft + " 秒", NamedTextColor.LIGHT_PURPLE));
+                player.sendActionBar(Component.text("深淵凝視蓄力中... " + secLeft + " 秒（已鎖定 " + lockedTargets.size() + " 名目標）", NamedTextColor.LIGHT_PURPLE));
+                for (LivingEntity t : lockedTargets) {
+                    if (t instanceof Player tp && tp.isOnline()) {
+                        tp.playSound(tp.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 1.0f, pitch);
+                        tp.sendActionBar(Component.text("警告：你已被死亡凝視鎖定！(" + secLeft + " 秒)", NamedTextColor.DARK_RED));
+                    }
+                }
             }
             ticks[0] += 5;
         }, 0L, 5L);
     }
 
-    private void executeSkill(Player caster) {
+    private void executeSkill(Player caster, List<LivingEntity> targets) {
         World world = caster.getWorld();
         Location cLoc = caster.getLocation();
         world.playSound(cLoc, Sound.ENTITY_ENDER_DRAGON_GROWL, 1.2f, 1.1f);
         world.playSound(cLoc, Sound.ENTITY_ILLUSIONER_CAST_SPELL, 1.0f, 0.8f);
         SkillEffects.spawnRing(world, cLoc);
 
-        List<LivingEntity> targets = findTargets(caster);
         String casterUuidStr = caster.getUniqueId().toString();
         long lockEnd = System.currentTimeMillis() + 3000L;
+        int hitCount = 0;
 
         for (LivingEntity target : targets) {
+            if (!target.isValid() || target.isDead()) continue;
+            hitCount++;
             target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 249, false, true));
             target.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 60, 249, false, true));
+            target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 60, 0, false, true));
             if (target instanceof Player tp) {
                 silencedUntil.put(tp.getUniqueId(), lockEnd);
                 tp.setCooldown(Material.ENDER_PEARL, 60);
                 if (tp.isGliding()) tp.setGliding(false);
             }
             world.playSound(target.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.8f, 1.5f);
+            SkillEffects.spawnBeam(world, cLoc, target.getLocation());
             SkillEffects.spawnLock(world, target.getLocation());
             SkillEffects.startTargetAura(this, target, 60);
 
@@ -192,7 +209,7 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
             fb.getPersistentDataContainer().set(fireballKey, PersistentDataType.BYTE, (byte) 1);
             fb.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, casterUuidStr);
         }
-        caster.sendActionBar(Component.text("死亡凝視已降臨！鎖定了 " + targets.size() + " 個目標", NamedTextColor.DARK_PURPLE));
+        caster.sendActionBar(Component.text("死亡凝視已降臨！擊中了 " + hitCount + " 個目標", NamedTextColor.DARK_PURPLE));
     }
 
     @EventHandler
@@ -204,3 +221,4 @@ public class SpecialEnderEye extends JavaPlugin implements Listener {
         }
     }
 }
+
