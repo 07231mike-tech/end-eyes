@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
 import java.util.UUID;
 
 public class SkillEffects {
@@ -17,6 +18,36 @@ public class SkillEffects {
             w.spawnParticle(Particle.REVERSE_PORTAL, c.clone().add(Math.cos(a) * radius, 1.2, Math.sin(a) * radius), 1, 0, 0.2, 0, 0.05);
         }
         w.spawnParticle(Particle.WITCH, c.clone().add(0, 2.3, 0), 4, 0.3, 0.2, 0.3, 0.02);
+    }
+
+    public static void spawnPreLock(World w, Location t, int tick) {
+        Particle.DustOptions warnDust = new Particle.DustOptions(Color.fromRGB(255, 20, 140), 1.3f);
+        double radius = 1.6 - (tick / 100.0) * 0.4;
+        for (int i = 0; i != 18; i++) {
+            double a = Math.toRadians(i * 20 - tick * 8);
+            double x = Math.cos(a) * radius;
+            double z = Math.sin(a) * radius;
+            w.spawnParticle(Particle.DUST, t.clone().add(x, 0.2, z), 1, warnDust);
+            w.spawnParticle(Particle.DUST, t.clone().add(x, 1.1, z), 1, warnDust);
+            if (i % 3 == 0) {
+                w.spawnParticle(Particle.PORTAL, t.clone().add(x, 0.8, z), 1, 0, 0.1, 0, 0.05);
+            }
+        }
+    }
+
+    public static void spawnBeam(World w, Location start, Location end) {
+        Location s = start.clone().add(0, 1.2, 0);
+        Location e = end.clone().add(0, 1.0, 0);
+        if (!s.getWorld().equals(e.getWorld())) return;
+        double dist = s.distance(e);
+        Vector dir = e.toVector().subtract(s.toVector()).normalize();
+        Particle.DustOptions beamDust = new Particle.DustOptions(Color.fromRGB(200, 0, 255), 1.5f);
+        int steps = (int) (dist * 2.5);
+        for (int i = 0; i != steps; i++) {
+            Location point = s.clone().add(dir.clone().multiply(i * 0.4));
+            w.spawnParticle(Particle.DUST, point, 1, beamDust);
+            if (i % 2 == 0) w.spawnParticle(Particle.WITCH, point, 1, 0, 0, 0, 0.01);
+        }
     }
 
     public static void spawnRing(World w, Location c) {
