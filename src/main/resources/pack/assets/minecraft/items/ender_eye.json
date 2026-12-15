@@ -2,10 +2,9 @@
   "model": {
     "type": "minecraft:select",
     "property": "minecraft:custom_model_data",
-    "index": 0,
     "cases": [
       {
-        "when": "abyssal_eye",
+        "when": "abyssal_ender_eye",
         "model": {
           "type": "minecraft:model",
           "model": "minecraft:item/abyssal_ender_eye"
