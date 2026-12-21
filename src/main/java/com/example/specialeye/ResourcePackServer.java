@@ -20,7 +20,7 @@ import java.util.UUID;
 public class ResourcePackServer implements Listener {
     private final JavaPlugin plugin;
     private String sha1Hex;
-    private static final String PACK_URL = "https://githubusercontent.com";
+    private static final String PACK_URL = "https://raw.https://githubusercontent.com07231mike-tech/end-eyes/main/pack.zip";
 
     public ResourcePackServer(JavaPlugin plugin) {
         this.plugin = plugin;
