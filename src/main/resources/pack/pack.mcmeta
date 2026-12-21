@@ -1,7 +1,8 @@
 {
   "pack": {
     "pack_format": 46,
-    "supported_formats":,
+    "supported_formats": [1, 999],
     "description": "Abyssal Ender Eye Pack"
   }
 }
+
