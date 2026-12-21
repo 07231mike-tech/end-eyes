@@ -41,27 +41,26 @@ public class ResourcePackServer implements Listener {
     }
 
     public void start() {
-        int port = 60065;
-        String publicIp = "echosmp.teyuro.net";
-
         try {
-            this.packBytes = buildZipFromResources();
+            this.packBytes = buildZip();
             MessageDigest md = MessageDigest.getInstance("SHA-1");
             this.sha1Hex = HexFormat.of().formatHex(md.digest(packBytes));
-            this.packUrl = "http://" + publicIp + ":" + port + "/pack.zip";
+            this.packUrl = "http://teyuro.net";
 
-            this.server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
-            this.server.createContext("/pack.zip", exchange -> {
+            this.server = HttpServer.create(new InetSocketAddress("0.0.0.0", 60065), 0);
+            this.server.createContext("/", exchange -> {
                 exchange.getResponseHeaders().set("Content-Type", "application/zip");
+                exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"pack.zip\"");
                 exchange.sendResponseHeaders(200, packBytes.length);
                 exchange.getResponseBody().write(packBytes);
                 exchange.close();
             });
             this.server.setExecutor(null);
             this.server.start();
-            plugin.getLogger().info("內建材質包伺服器已啟動於: " + packUrl);
+            plugin.getLogger().info("材質包伺服器啟動成功！大小: " + packBytes.length + " bytes");
         } catch (Exception e) {
-            plugin.getLogger().warning("內建材質包伺服器啟動失敗: " + e.getMessage());
+            plugin.getLogger().severe("材質包伺服器啟動失敗: " + e.toString());
+            e.printStackTrace();
         }
     }
 
@@ -69,16 +68,19 @@ public class ResourcePackServer implements Listener {
         if (server != null) server.stop(0);
     }
 
-    private byte[] buildZipFromResources() throws Exception {
+    private byte[] buildZip() throws Exception {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(baos)) {
             for (String path : PACK_FILES) {
-                try (InputStream is = plugin.getResource("pack/" + path)) {
-                    if (is != null) {
-                        zos.putNextEntry(new ZipEntry(path));
-                        zos.write(is.readAllBytes());
-                        zos.closeEntry();
-                    }
+                InputStream is = plugin.getResource("pack/" + path);
+                if (is == null) {
+                    plugin.getLogger().warning("找不到資源檔: pack/" + path);
+                    continue;
+                }
+                try (is) {
+                    zos.putNextEntry(new ZipEntry(path));
+                    zos.write(is.readAllBytes());
+                    zos.closeEntry();
                 }
             }
         }
@@ -102,3 +104,4 @@ public class ResourcePackServer implements Listener {
         player.sendResourcePacks(request);
     }
 }
+
