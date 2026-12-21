@@ -20,7 +20,6 @@ import java.util.UUID;
 public class ResourcePackServer implements Listener {
     private final JavaPlugin plugin;
     private String sha1Hex;
-    // 請把下方網址換成你 GitHub 上 pack.zip 的 Raw 下載網址
     private static final String PACK_URL = "https://githubusercontent.com";
 
     public ResourcePackServer(JavaPlugin plugin) {
