@@ -45,7 +45,7 @@ public class ResourcePackServer implements Listener {
             this.packBytes = buildZip();
             MessageDigest md = MessageDigest.getInstance("SHA-1");
             this.sha1Hex = HexFormat.of().formatHex(md.digest(packBytes));
-            this.packUrl = "http://teyuro.net";
+            this.packUrl = "http://echosmp.teyuro.net:60065/pack.zip";
 
             this.server = HttpServer.create(new InetSocketAddress("0.0.0.0", 60065), 0);
             this.server.createContext("/", exchange -> {
